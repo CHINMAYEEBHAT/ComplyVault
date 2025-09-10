@@ -115,37 +115,36 @@ User (Postman Client)
         │
         ▼
 Raw Storage Microservice
-  • Receives JSON via REST API
-  • Validates JSON schema
-  • Deduplication check
-  • Access Control:
-      - One user → Read/Write
-      - Others → Read Only
-  • Stores unique raw data in AWS S3 (via IAM role)
-        │ duplicate        │ new
-        ▼                  ▼
-  Audit Service       AWS S3 (Immutable storage)
-  • Logs duplicate     • Accessed only via Raw Service
-                            │
-                            ▼
+        • Receives JSON via REST API
+        • Validates JSON schema
+        • Deduplication check
+        • Access Control:
+            - One user → Read/Write
+            - Others → Read Only
+        • Stores unique raw data in AWS S3 (via IAM role)
+        │ duplicate            │ new
+        ▼                      ▼
+Audit Service            AWS S3 (Immutable storage)
+        • Logs duplicate       • Accessed only via Raw Service
+                                  │
+                                  ▼
 Normalization Microservice
-  • Fetches raw via Raw Service API
-  • Converts to Canonical Schema
-  • Indexes documents in Elasticsearch
+        • Fetches raw via Raw Service API
+        • Converts to Canonical Schema
+        • Indexes documents in Elasticsearch
         │
         ▼
 Audit Microservice
-  • Stores all activity logs
-  • Backend: MongoDB
+        • Stores all activity logs
+        • Backend: MongoDB
         │
         ▼
 Compliance Policy Microservice
-  • Runs compliance checks
-  • Stores flagged messages in Postgres
+        • Runs compliance checks
+        • Stores flagged messages in Postgres
         │
         ▼
 Angular UI Layer
-  • Full-text & field search (Elasticsearch)
-  • Policy hits review (Postgres)
-  • Audit log viewer (MongoDB)
-
+        • Full-text & field search (Elasticsearch)
+        • Policy hits review (Postgres)
+        • Audit log viewer (MongoDB)
