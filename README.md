@@ -1,125 +1,175 @@
-[README.md](https://github.com/user-attachments/files/21941589/README.md)
-# ComplyVault – Multi-Tenant Archival & Compliance Platform (MVP)
+#### **ComplyVault Challenge**
 
-## 📌 Project Overview
-**ComplyVault** is a multi-tenant archival and compliance platform designed to securely ingest, process, and review enterprise communications.  
+📖 Detailed Microservice Documentation
+1. IngestionAndValidation Service
+   Purpose:
 
-This MVP demonstrates ingestion of Email and Slack messages in JSON format, applies compliance policies, flags violations, and makes data searchable for audits.  
+This service is the entry point of the system. It connects to different external data sources (Slack, Email, etc.), receives incoming messages, and ensures they are valid before pushing them downstream.
+Core Responsibilities
+Receive raw events/messages from external systems.
+Validate them (schema correctness, required fields, duplicates).
+Publish validated events to Kafka for other services to consume.
+Key Classes & Patterns
+MessageProcessingService
+Implements a Strategy Pattern with multiple processors.
+Example: DuplicateCheckProcessor, SchemaValidationProcessor.
+✅ Why Strategy? Because each validation step can be swapped, extended, or re-ordered without changing the main service.
+DuplicateCheckProcessor
+Checks if message ID already exists in DB/cache.
+SRP (Single Responsibility): Does only duplicate detection.
+SchemaValidationProcessor
+Ensures message fields (sender, timestamp, content) exist.
+OCP (Open/Closed): New validation rules can be added without altering this.
+Kafka Producer
+Implements Observer Pattern: other services “subscribe” to these events by consuming from Kafka.
+SOLID in Action
+S (SRP): Each processor has one job.
+O (OCP): Adding a new validation means adding a new processor, not changing core code.
+D (DIP): The service depends on the MessageProcessor interface, not concrete classes.
+2. Normalizer Service
+   Purpose:
 
-### ✅ Key Goals
-- Ingest messages from multiple channels (Email, Slack)  
-- Normalize into a canonical schema and deduplicate  
-- Store immutably (raw + canonical form)  
-- Enforce retention policies per channel  
-- Apply compliance policies (regex-based rules)  
-- Support flagging & review workflow  
-- Provide searchable archives with Elasticsearch  
-- Ensure multi-tenant isolation and audit logging
+Transforms validated raw messages into a Canonical Message Schema. This ensures all downstream services deal with uniform, structured data.
+Core Responsibilities
+Consume messages from Kafka.
+Transform raw message → CanonicalMessage.
+Enrich message with metadata (tenant, timestamps, etc.).
+Persist to DB (MongoDB, Elasticsearch).
+Publish canonical events for Compliance and Search.
+Key Classes & Patterns
+MessageService
+Orchestrates the normalization.
+Uses Pipeline (Chain of Responsibility) pattern.
+✅ Why? Normalization has multiple steps (parsing → mapping → enrichment → save). Pipeline keeps them decoupled.
+MessageProcessingPipeline
+Chain of processors: MappingProcessor, EnrichmentProcessor, StorageProcessor.
+CanonicalMessage (Model)
+Built with Builder Pattern (via Lombok).
+✅ Why Builder? CanonicalMessage has many optional fields (headers, attachments, tenant info).
+ElasticStorageService
+Uses Repository Pattern to abstract Elasticsearch operations.
+✅ Why? Keeps persistence logic separate from business logic.
+SOLID in Action
+S: Each pipeline stage handles one concern.
+O: Add new processors without modifying the pipeline class.
+I (ISP): Each processor interface is small and focused.
+D: Depends on abstractions like MessageProcessor, not on Mongo/Elastic classes directly.
+3. Compliance Service
+   Purpose:
 
-### ⚙️ Tech Stack
-- Java 17 + Spring Boot  
-- Apache Kafka → message ingestion  
-- MongoDB → raw + canonical messages, audit logs  
-- PostgreSQL → flagged messages, deduplication  
-- Elasticsearch → search functionality  
-
----
-
-## 🚀 Setup Instructions
-
-### 1. Prerequisites
-Install and configure:
-- Java 17+  
-- Apache Kafka  
-- MongoDB  
-- PostgreSQL  
-- Elasticsearch  
-- Maven  
-
-### 2. Clone Repository
-Clone the project from GitHub and navigate into the directory.  
-
-### 3. Configure Databases
-Update application configuration files with your PostgreSQL, MongoDB, Kafka, and Elasticsearch connection details.  
-
-### 4. Run Application
-Build and run the application with Maven.  
-
----
-
-## 🏗️ Architecture Overview
-
-**High-Level Flow:**  
-1. Ingestion from REST APIs or Kafka topics  
-2. Validation and normalization into a canonical schema  
-3. Deduplication using PostgreSQL  
-4. Immutable storage in MongoDB and disk  
-5. Compliance checks with regex-based policy engine  
-6. Flagging of violations stored in PostgreSQL  
-7. Review workflow and audit logging  
-8. Search functionality using Elasticsearch  
-
-**Key Points:**  
-- Tenant isolation: every record contains tenantId  
-- Audit logs: all lifecycle events stored in MongoDB  
-- Scalable ingestion with Kafka and fast retrieval via Elasticsearch  
-
----
-
-## 📋 Functional Requirements
-
-### 1. Ingestion & Validation
-- Messages are ingested from Email and Slack in JSON format.  
-- Schema validation ensures required fields are present.  
-- Invalid messages are rejected.  
-
-### 2. Normalization & Canonical Form
-- All ingested data is converted into a unified canonical schema.  
-- Canonical messages are stored in MongoDB.  
-
-### 3. Immutable Storage
-- Raw messages are stored in both disk and MongoDB in an append-only manner.  
-- No updates or deletes allowed to maintain immutability.  
-- All actions are logged in audit logs.  
-
-### 4. Deduplication
-- Mongo DB is used to track message IDs.  
-- Duplicates are skipped but logged.  
-
-### 5. Retention Policies
-- Retention periods can be set per channel and tenant.  
-- Policies are stored in Postgres.  
-  
-
-### 6. Compliance Check
-- Compliance rules are regex-based and defined in policy files.  
-- Messages matching rules are flagged.  
-
-### 7. Storing Flagged Messages
-- Flagged metadata is stored in PostgreSQL.  
-- Each entry contains message ID, tenant ID, rule ID, reason, status, and timestamp.  
-
-### 8. Review Workflow
-- APIs allow reviewers to list flagged messages and update their status.  
-- All review actions are logged in MongoDB for audit purposes.  
-
-### 9. Search Functionality
-- Elasticsearch powers full-text and keyword search across normalized data.  
-- Queries can filter by tenant, sender, subject, or content.  
-
-### 10.Kafka
- - Kafka acts as the central event backbone across all microservices.
-
- - Each service consumes from one Kafka topic and produces to the next, ensuring loose coupling.
-
- - Messages are durable and replayable, enabling independent scaling of services and complete audit trails.
----
-
-## 🔍 Audit Logging
-- Every step (ingestion, normalization, compliance check, review) generates audit logs.  
-- Audit logs include action, timestamp, tenant ID, and details.  
-- Logs are stored in MongoDB for compliance tracking.  
-
----
+Applies business and regulatory policies to canonical messages. Ensures compliance with retention laws, keyword monitoring, etc. Sends alerts if violations are found.
+Core Responsibilities
+Consume canonical messages from Kafka.
+Apply policies (retention, keyword blocking, sensitive data checks).
+If violation → send notification via Slack, Email, or AWS SNS.
+Store audit trail for investigations.
+Key Classes & Patterns
+PolicyEngine
+Uses Strategy Pattern.
+Each policy is implemented as a strategy: RetentionPolicy, KeywordPolicy, PIIDataPolicy.
+✅ Why Strategy? Easy to add/remove policies without touching the engine.
+NotificationService
+Uses Factory Pattern to decide notification channel (Slack, Email, SNS).
+✅ Why Factory? Avoids cluttering Compliance logic with channel-specific details.
+AuditService
+Logs all compliance decisions (SUCCESS/FAILURE).
+Implements Observer Pattern (audit subscribers get notified whenever compliance check happens).
+SOLID in Action
+S: Policies only check compliance, Notifications only send alerts.
+O: Add new policy without editing PolicyEngine.
+L (Liskov): All policies implement Policy interface and can replace each other.
+D: Depends on Policy and Notifier abstractions, not concrete implementations.
+🔄 End-to-End Flow
+Message enters Ingestion Service
+Validation pipeline runs → validated message → Kafka.
+Normalizer consumes message
+Runs pipeline → CanonicalMessage built → stores in DBs → publishes canonical event.
+Compliance consumes canonical event
+PolicyEngine applies strategies → violation? → Notification + Audit log.
+This way, the system is loosely coupled, extensible, and follows DDD-lite boundaries.
+🐳 Docker Setup (per service)
+Each service gets a similar Dockerfile:
+# ---------- Build Stage ----------
+FROM maven:3.9.6-eclipse-temurin-21 AS build
+WORKDIR /app
+COPY pom.xml .
+COPY src ./src
+RUN mvn clean package -DskipTests
+# ---------- Run Stage ----------
+FROM eclipse-temurin:21-jdk
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]
+Build images:
+docker build -t ingestion-service ./IngestionAndValidation
+docker build -t normalizer-service ./normalizer
+docker build -t compliance-service ./compliance
+Run containers:
+docker run -p 8080:8080 ingestion-service
+docker run -p 8081:8080 normalizer-service
+docker run -p 8082:8080 compliance-service
 
 
+
+┌─────────────────────────────┐
+│     User (Postman Client)   │
+│  Send JSON via REST API     │
+└───────────────┬─────────────┘
+                │
+                ▼
+┌─────────────────────────────┐
+│   Raw Storage Microservice  │
+│  - Receives REST API input  │
+│  - Validates JSON schema    │
+│  - Deduplication check      │
+│  - Access Control:          │
+│    * One user → Read/Write  │
+│    * Others → Read Only     │
+│  - Stores unique raw data   │
+│    in AWS S3 (via IAM role) │
+└─────────────────────────────┘
+    │ duplicate             │ new
+    ▼                       ▼
+┌─────────────────┐   ┌──────────────────────────────┐
+│ Audit Service   │   │ AWS S3 (Immutable storage)   │
+│ (Log duplicate) │   │   (accessed only via Raw Svc)│
+└─────────────────┘   └───────────────┬──────────────┘
+                                      │
+                                      ▼
+                     ┌───────────────────────────────┐
+                     │ Normalization Microservice    │
+                     │ - Fetches raw via Raw Svc API │
+                     │ - Converts to Canonical Schema│
+                     │ - Index documents in Elastic  │
+                     └───────────────┬───────────────┘
+                                     │
+                                     ▼
+                     ┌───────────────────────────────┐
+                     │ Audit Microservice            │
+                     │ - Stores all activity logs    │
+                     │ - MongoDB backend             │
+                     └───────────────┬───────────────┘
+                                     │
+                                     ▼
+                     ┌───────────────────────────────┐
+                     │ Compliance Policy Microservice│
+                     │ - Runs compliance checks      │
+                     │ - Stores flagged msgs in PG   │
+                     │   (Msg ID, Policy ID, Status) │
+                     └───────────────┬───────────────┘
+                                     │
+                                     ▼
+                     ┌───────────────────────────────┐
+                     │ Angular UI Layer              │
+                     │                               │
+                     │ - Full-text & field search    │
+                     │   (Elastic)                   │
+                     │ - Policy Hits Review (PG)     │
+                     │ - Audit Log Viewer (MongoDB)  │
+                     └───────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────┐
+│ Diagnostics (All Microservices):                             │
+│  → Local Disk Logs for debugging & monitoring                │
+└──────────────────────────────────────────────────────────────┘
