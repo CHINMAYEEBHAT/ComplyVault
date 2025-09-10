@@ -180,42 +180,50 @@ docker run -p 8082:8080 compliance-service
 ### 🏗️ System Architecture
 
 ```
-User (Postman Client)
-        │
-        ▼
-Raw Storage Microservice
-  • Receives JSON via REST API
-  • Validates schema & deduplication
-  • Access Control:
-      - One user → Read/Write
-      - Others → Read Only
-  • Stores unique raw data in AWS S3 (via IAM role)
-        │ duplicate        │ new
-        ▼                  ▼
-  Audit Service       AWS S3 (Immutable storage)
-  • Logs duplicate     • Accessed only via Raw Service
-                            │
-                            ▼
-Normalization Microservice
-  • Fetches raw via Raw Service API
-  • Converts to Canonical Schema
-  • Indexes in Elasticsearch
-        │
-        ▼
-Audit Microservice
-  • Stores all activity logs
-  • Backend: MongoDB
-        │
-        ▼
-Compliance Policy Microservice
-  • Runs compliance checks
-  • Stores flagged messages in Postgres
-        │
-        ▼
-Angular UI Layer
-  • Full-text & field search (Elasticsearch)
-  • Policy hits review (Postgres)
-  • Audit log viewer (MongoDB)
+%% =================== Clients ===================
+User([🧑 User / Angular UI]) --> Ingress[🌐 Ingress Controller (NGINX)]
+
+%% =================== Microservices ===================
+subgraph Microservices["⚙️ Microservices Layer"]
+    Raw[📥 Raw Storage Service]
+    Normalizer[🔄 Normalizer Service]
+    Compliance[✅ Compliance Service]
+    Audit[📝 Audit Service]
+end
+
+Ingress --> Raw
+Raw -->|Duplicate| Audit
+Raw -->|Unique| S3[(☁️ AWS S3 Immutable Storage)]
+Raw --> Normalizer
+Normalizer --> ES[(🔍 Elasticsearch)]
+Normalizer --> Canonical[(📦 Kafka Canonical Events)]
+Canonical --> Compliance
+Compliance --> Postgres[(🗄️ Postgres - Policy Hits)]
+Compliance --> Notify[📢 Notification Service (Slack/Email/SNS)]
+Audit --> AuditDB[(🗃️ MongoDB - Logs)]
+
+%% =================== UI Layer ===================
+User -->|Search| ES
+User -->|Review Policies| Postgres
+User -->|View Logs| AuditDB
+
+%% =================== Deployment ===================
+subgraph Deployment["☸️ Deployment"]
+    Docker[🐳 Docker Images] --> K8s[📦 Kubernetes Pods]
+    K8s --> Istio[🔗 Service Mesh (Istio/Linkerd)]
+    Istio --> Ingress
+end
+
+%% =================== Observability ===================
+subgraph Observability["📊 Observability"]
+    Metrics[📈 Metrics → Prometheus → Grafana]
+end
+
+%% Metrics Flow
+Raw -.-> Metrics
+Normalizer -.-> Metrics
+Compliance -.-> Metrics
+
 ```
 
 ---
