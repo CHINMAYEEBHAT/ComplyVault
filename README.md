@@ -111,65 +111,41 @@ docker run -p 8081:8080 normalizer-service
 docker run -p 8082:8080 compliance-service
 
 
+User (Postman Client)
+        │
+        ▼
+Raw Storage Microservice
+  • Receives JSON via REST API
+  • Validates JSON schema
+  • Deduplication check
+  • Access Control:
+      - One user → Read/Write
+      - Others → Read Only
+  • Stores unique raw data in AWS S3 (via IAM role)
+        │ duplicate        │ new
+        ▼                  ▼
+  Audit Service       AWS S3 (Immutable storage)
+  • Logs duplicate     • Accessed only via Raw Service
+                            │
+                            ▼
+Normalization Microservice
+  • Fetches raw via Raw Service API
+  • Converts to Canonical Schema
+  • Indexes documents in Elasticsearch
+        │
+        ▼
+Audit Microservice
+  • Stores all activity logs
+  • Backend: MongoDB
+        │
+        ▼
+Compliance Policy Microservice
+  • Runs compliance checks
+  • Stores flagged messages in Postgres
+        │
+        ▼
+Angular UI Layer
+  • Full-text & field search (Elasticsearch)
+  • Policy hits review (Postgres)
+  • Audit log viewer (MongoDB)
 
-┌─────────────────────────────┐
-│     User (Postman Client)   │
-│  Send JSON via REST API     │
-└───────────────┬─────────────┘
-                │
-                ▼
-┌─────────────────────────────┐
-│   Raw Storage Microservice  │
-│  - Receives REST API input  │
-│  - Validates JSON schema    │
-│  - Deduplication check      │
-│  - Access Control:          │
-│    * One user → Read/Write  │
-│    * Others → Read Only     │
-│  - Stores unique raw data   │
-│    in AWS S3 (via IAM role) │
-└─────────────────────────────┘
-    │ duplicate             │ new
-    ▼                       ▼
-┌─────────────────┐   ┌──────────────────────────────┐
-│ Audit Service   │   │ AWS S3 (Immutable storage)   │
-│ (Log duplicate) │   │   (accessed only via Raw Svc)│
-└─────────────────┘   └───────────────┬──────────────┘
-                                      │
-                                      ▼
-                     ┌───────────────────────────────┐
-                     │ Normalization Microservice    │
-                     │ - Fetches raw via Raw Svc API │
-                     │ - Converts to Canonical Schema│
-                     │ - Index documents in Elastic  │
-                     └───────────────┬───────────────┘
-                                     │
-                                     ▼
-                     ┌───────────────────────────────┐
-                     │ Audit Microservice            │
-                     │ - Stores all activity logs    │
-                     │ - MongoDB backend             │
-                     └───────────────┬───────────────┘
-                                     │
-                                     ▼
-                     ┌───────────────────────────────┐
-                     │ Compliance Policy Microservice│
-                     │ - Runs compliance checks      │
-                     │ - Stores flagged msgs in PG   │
-                     │   (Msg ID, Policy ID, Status) │
-                     └───────────────┬───────────────┘
-                                     │
-                                     ▼
-                     ┌───────────────────────────────┐
-                     │ Angular UI Layer              │
-                     │                               │
-                     │ - Full-text & field search    │
-                     │   (Elastic)                   │
-                     │ - Policy Hits Review (PG)     │
-                     │ - Audit Log Viewer (MongoDB)  │
-                     └───────────────────────────────┘
-
-┌──────────────────────────────────────────────────────────────┐
-│ Diagnostics (All Microservices):                             │
-│  → Local Disk Logs for debugging & monitoring                │
-└──────────────────────────────────────────────────────────────┘
