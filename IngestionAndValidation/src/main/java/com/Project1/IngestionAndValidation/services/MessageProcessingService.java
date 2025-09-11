@@ -7,6 +7,7 @@ import com.Project1.IngestionAndValidation.events.AuditEventPublisher;
 import com.Project1.IngestionAndValidation.exceptions.*;
 import com.Project1.IngestionAndValidation.messaging.MessagePublisher;
 import com.Project1.IngestionAndValidation.repository.ProcessedMessageRepository;
+import com.Project1.IngestionAndValidation.storage.S3StorageService;
 import com.Project1.IngestionAndValidation.storage.StorageService;
 import com.Project1.IngestionAndValidation.utils.factory.MessageIdGenerator;
 import com.Project1.IngestionAndValidation.Validation.strategy.ValidationContext;
@@ -183,15 +184,36 @@ public class MessageProcessingService {
             throw new StorageException("Failed to store message", context, e);
         }
     }
+//
+//    private void uploadToStorage(String stableId, String payload, ProcessingContext context) {
+//        try {
+//            String s3Key = storageService.store(stableId, payload);
+//            publishAuditEvent("RAW_DATA_UPLOADED", "SUCCESS", "Uploaded to S3: " + s3Key, context);
+//        } catch (Exception e) {
+//            throw new StorageException("Failed to upload to S3", context, e);
+//        }
+//    }
+private void uploadToStorage(String stableId, String payload, ProcessingContext context) {
+    try {
+        // Use network field from context (email/slack/etc.)
+        String network = context.getPayload().path("network").asText("misc");
 
-    private void uploadToStorage(String stableId, String payload, ProcessingContext context) {
-        try {
-            String s3Key = storageService.store(stableId, payload);
-            publishAuditEvent("RAW_DATA_UPLOADED", "SUCCESS", "Uploaded to S3: " + s3Key, context);
-        } catch (Exception e) {
-            throw new StorageException("Failed to upload to S3", context, e);
-        }
+        // Store in S3 under ingestion/{network}/...
+        String s3Key = ((S3StorageService) storageService)
+                .store(stableId, payload, "ingestion", network);
+
+        publishAuditEvent(
+                "RAW_DATA_UPLOADED",
+                "SUCCESS",
+                "Uploaded to S3: " + s3Key,
+                context
+        );
+    } catch (Exception e) {
+        throw new StorageException("Failed to upload to S3", context, e);
     }
+}
+
+
 
     private void publishMessage(JsonNode payload, String stableId, ProcessingContext context) {
         try {
